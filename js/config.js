@@ -13,7 +13,7 @@ window.CONFIG = {
      لحذف صلاحية كود: احذف سطره، وسيُسجَّل خروج حامله تلقائياً عند فتح التطبيق. */
   ACCESS_CODES: {
     // tier: 'basic' = خطة الأكل + المتتبع فقط | 'full' = كل شيء | 'vip' = برنامج 30 يوماً المحايد (بدون اسم منتج)
-    FIBER100: { label: 'علبة واحدة', pkg: 'pack1', tier: 'basic' },
+    MYFIBER:  { label: 'علبة واحدة', pkg: 'pack1', tier: 'basic' },
     FIBER200: { label: 'باقة العلبتين', pkg: 'pack2' },
     FIBER300: { label: 'باقة الثلاث علب', pkg: 'pack3' },
     FIBER400: { label: 'باقة الأربع علب', pkg: 'pack4' },
