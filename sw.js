@@ -1,6 +1,6 @@
 /* Service Worker — الشبكة أولاً مع نسخة احتياطية للعمل دون اتصال.
    (الشبكة أولاً تضمن وصول تعديلات CONFIG للعملاء فور رفعها) */
-const CACHE = 'ff-app-v4';
+const CACHE = 'ff-app-v5';
 const SHELL = [
   './', './index.html', './css/styles.css',
   './js/config.js', './js/data.js', './js/data-vip.js', './js/app.js',
