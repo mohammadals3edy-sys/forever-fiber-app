@@ -185,6 +185,16 @@ svg { display: block; }
 .seg button[aria-pressed="true"] { color: #fff; }
 .seg.compact button { min-height: 46px; }
 
+/* ---------- أسابيع البرنامج (نسخة 30 يوماً) ---------- */
+.weeks { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px; padding: 2px 16px; scrollbar-width: none; }
+.weeks::-webkit-scrollbar { display: none; }
+.week-chip {
+  flex: none; display: inline-flex; align-items: center; gap: 5px; min-height: 40px; padding: 6px 14px; border-radius: 999px;
+  background: var(--card); border: 1.5px solid var(--line); color: var(--muted); font-size: 14px; font-weight: 600;
+}
+.week-chip .ico { width: 13px; height: 13px; color: var(--gold-dark); }
+.week-chip.active { background: var(--gold-soft); border-color: var(--gold); color: var(--gold-dark); }
+
 /* ---------- أيام الأسبوع ---------- */
 .days { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px; padding: 2px 16px 4px; scrollbar-width: none; scroll-snap-type: x proximity; }
 .days::-webkit-scrollbar { display: none; }

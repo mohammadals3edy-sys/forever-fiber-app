@@ -25,6 +25,17 @@
   if (S.access === 'full' && !C.ACCESS_CODES[S.code]) { S.access = null; S.code = null; save(); }
 
   const isFull = () => S.access === 'full';
+  const NB = C.NEUTRAL || {};
+  // رابط محايد: ?vip أو نطاق مُدرج أو نطاق vercel.app لا يحتوي fiber
+  const hostNeutral = /[?&]vip\b/.test(location.search) || (NB.HOSTS || []).includes(location.hostname) ||
+    (/\.vercel\.app$/.test(location.hostname) && !/fiber/.test(location.hostname));
+  const tier = () => (isFull() ? C.ACCESS_CODES[S.code].tier || 'full' : null);
+  const isNeutral = () => (isFull() ? tier() === 'vip' : hostNeutral);
+  const canZones = () => isFull() && tier() !== 'basic';
+  const prog = () => (isNeutral() ? D.DAYS30 : D.DAYS);
+  const dayLabel = (i) => (isNeutral() ? `اليوم ${i + 1}` : `اليوم ${DAY_NAMES[i]}`);
+  const noCodeMsg = () => (isNeutral() ? NB.MSG_NO_CODE : C.MESSAGES.noCode);
+  const waCta = () => (isNeutral() ? 'اشترك عبر واتساب' : 'اطلب باقتك عبر واتساب');
   let tab = 'plan';
   let selDay = 0;
 
@@ -42,7 +53,8 @@
     if (!S.start) return 0;
     const a = new Date(S.start + 'T00:00:00'), b = new Date(todayKey() + 'T00:00:00');
     const diff = Math.round((b - a) / 86400000);
-    return ((diff % 7) + 7) % 7;
+    const n = prog().length;
+    return ((diff % n) + n) % n;
   }
 
   const P = {
@@ -113,7 +125,22 @@
     return true;
   }
 
+  // يضبط كل النصوص التي تتغير بين نسخة المنتج والنسخة المحايدة
+  function applyBrand() {
+    const n = isNeutral();
+    $('#gateTitle').textContent = n ? NB.APP_NAME : C.APP_NAME;
+    $('#gateTagline').textContent = n ? NB.TAGLINE : C.APP_TAGLINE;
+    $('#gateHint').textContent = n ? 'يصلك كود التفعيل برسالة بعد الاشتراك.' : 'تجد الكود مرفقاً مع باقتك عند الاستلام.';
+    $('#gateWaText').textContent = n ? 'اشترك الآن عبر واتساب' : 'اطلب باقتك الآن عبر واتساب';
+    $('#gateWa').href = wa(noCodeMsg());
+    $('.topbar-kicker').textContent = n ? NB.KICKER : C.PRODUCT_NAME;
+    $('.tab[data-tab="plan"] span').textContent = n ? 'برنامج 30 يوم' : 'النظام العام';
+    $('.tab[data-tab="support"] span').textContent = n ? 'المتابعة والدعم' : 'المتابعة والباقات';
+    document.title = n ? NB.APP_NAME : `${C.APP_NAME} — ${C.PRODUCT_NAME}`;
+  }
+
   function showGate() {
+    applyBrand();
     stopTimers();
     $('#app').hidden = true;
     $('#gate').hidden = false;
@@ -123,6 +150,7 @@
   function enterApp() {
     $('#gate').hidden = true;
     $('#app').hidden = false;
+    applyBrand();
     selDay = isFull() ? cycleDay() : 0;
     renderBadge();
     go(tab === 'support' && !isFull() ? 'support' : 'plan');
@@ -134,8 +162,12 @@
     else b.innerHTML = `${ico('eye')}<span>معاينة مجانية</span>`;
   }
 
-  function openSheet(desc) {
-    $('#sheetDesc').textContent = desc || 'أدخل كود التفعيل المرفق مع باقتك لفتح الأيام السبعة كاملة وخطط المناطق والمتتبع.';
+  function openSheet(desc, waMsg, waLabel) {
+    $('#sheetDesc').textContent = desc || (isNeutral()
+      ? 'أدخل كود التفعيل لفتح برنامج الـ30 يوماً كاملاً وخطط المناطق والمتتبع.'
+      : 'أدخل كود التفعيل المرفق مع باقتك لفتح الأيام السبعة كاملة وخطط المناطق والمتتبع.');
+    $('#sheetWa').href = wa(waMsg || noCodeMsg());
+    $('#sheetWa').textContent = waLabel || waCta();
     $('#sheetError').textContent = '';
     $('#sheetCode').value = '';
     $('#sheet').hidden = false;
@@ -155,7 +187,7 @@
       b.classList.toggle('active', on);
       if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
-    $('#viewTitle').textContent = TITLES[t];
+    $('#viewTitle').textContent = isNeutral() && t === 'plan' ? 'برنامج 30 يوماً' : isNeutral() && t === 'support' ? 'المتابعة والدعم' : TITLES[t];
     render();
     window.scrollTo(0, 0);
   }
@@ -178,7 +210,7 @@
         <h2>${title}</h2>
         <p>${desc}</p>
         <button class="btn btn-primary" data-act="unlock" type="button">إدخال كود التفعيل</button>
-        <a class="btn btn-wa" href="${wa(C.MESSAGES.noCode)}" target="_blank" rel="noopener">اطلب باقتك عبر واتساب</a>
+        <a class="btn btn-wa" href="${wa(noCodeMsg())}" target="_blank" rel="noopener">${waCta()}</a>
       </div>`;
   }
 
@@ -196,18 +228,25 @@
           <b>مع رياضة</b><small>20–30 دقيقة يومياً</small>
         </button>
         <button type="button" data-act="mode" data-v="rest" aria-pressed="${S.mode === 'rest'}">
-          <b>بدون رياضة</b><small>تنظيم الأكل والألياف</small>
+          <b>بدون رياضة</b><small>${isNeutral() ? 'تنظيم الأكل فقط' : 'تنظيم الأكل والألياف'}</small>
         </button>
       </div>`;
   }
 
   function viewPlan() {
+    const list = prog();
+    const neutral = isNeutral();
+    if (selDay >= list.length) selDay = 0;
     const today = isFull() ? cycleDay() : 0;
-    const day = D.DAYS[selDay];
-    const days = D.DAYS.map((d, i) => {
+    const day = list[selDay];
+    const week = neutral ? D.WEEKS30.find((w) => selDay >= w.from && selDay <= w.to) : null;
+    const weeks = neutral ? `<div class="weeks">${D.WEEKS30.map((w, i) => `
+      <button type="button" class="week-chip ${w === week ? 'active' : ''}" data-act="week" data-i="${i}">${!isFull() && i > 0 ? ico('lock') : ''}${w.name}</button>`).join('')}</div>` : '';
+    const days = list.map((d, i) => {
+      if (week && (i < week.from || i > week.to)) return '';
       const locked = !isFull() && i > 0;
       return `<button type="button" class="day ${i === selDay ? 'active' : ''} ${i === today ? 'today' : ''} ${locked ? 'locked' : ''}"
-                data-act="day" data-i="${i}" aria-label="اليوم ${DAY_NAMES[i]}${locked ? ' — مقفل' : ''}">
+                data-act="day" data-i="${i}" aria-label="${dayLabel(i)}${locked ? ' — مقفل' : ''}">
                 ${locked ? ico('lock', 'lock') : ''}<small>اليوم</small><b>${i + 1}</b></button>`;
     }).join('');
 
@@ -224,18 +263,27 @@
 
     return `
       ${modeToggle()}
+      ${weeks}
       <div class="days">${days}</div>
       <div class="day-head">
-        <h2>اليوم ${DAY_NAMES[selDay]}: ${day.title}</h2>
+        <h2>${dayLabel(selDay)}: ${day.title}</h2>
         <span>${selDay === today && isFull() ? 'يومك الحالي' : 'اختر بديلاً واحداً لكل وجبة'}</span>
       </div>
+      ${neutral ? `
+      <div class="fiber">
+        <div class="ico-bubble">${ico('star')}</div>
+        <div>
+          <h3>${week.name}: ${week.title}</h3>
+          <p>${week.goal}</p>
+        </div>
+      </div>` : `
       <div class="fiber">
         <div class="ico-bubble">${ico('leaf')}</div>
         <div>
           <h3>موعد ${C.PRODUCT_NAME}: ${C.FIBER_TIME}</h3>
           <p>ذوّب كيساً واحداً واشرب معه <strong>كوبين كبيرين من الماء</strong>. الألياف تحتاج الماء لتمنحك الشبع وتدعم هضمك براحة.</p>
         </div>
-      </div>
+      </div>`}
       ${meals}
       <div class="card">
         <div class="tip-row">
@@ -247,11 +295,11 @@
           <div><h4>نصيحة اليوم</h4><p>${day.tip[S.mode]}</p></div>
         </div>
       </div>
-      <div class="note">${ico('info')}<span>الكميات المظللة <mark>بالذهبي</mark> تتغير حسب نمطك. بعد اليوم السابع تبدأ الدورة من جديد، ويمكنك التبديل بين البدائل بحرية.</span></div>
+      <div class="note">${ico('info')}<span>الكميات المظللة <mark>بالذهبي</mark> تتغير حسب نمطك. بعد اليوم ${neutral ? 'الثلاثين' : 'السابع'} تبدأ الدورة من جديد، ويمكنك التبديل بين البدائل بحرية.</span></div>
       ${!isFull() ? `
         <div class="upsell">
           <h3>أعجبتك المعاينة؟</h3>
-          <p>فعّل الدخول الكامل لفتح بقية الأيام السبعة، خطط تنسيق المناطق بالمؤقت، ومتتبع الالتزام اليومي.</p>
+          <p>فعّل الدخول الكامل لفتح ${neutral ? 'برنامج الـ30 يوماً كاملاً' : 'بقية الأيام السبعة'}، خطط تنسيق المناطق بالمؤقت، ومتتبع الالتزام اليومي.</p>
           <button class="btn btn-gold" data-act="unlock" type="button">فتح الخطة الكاملة</button>
         </div>` : ''}
     `;
@@ -350,19 +398,20 @@
   function viewZones() {
     const zone = D.ZONES.find((z) => z.id === S.zone);
 
-    if (!zone || !isFull()) {
+    if (!zone || !canZones()) {
       return `
-        <div class="note">${ico('info')}<span><strong>للأمانة العلمية:</strong> خسارة الدهون تحدث للجسم كله عبر الالتزام الغذائي والألياف والحركة، ولا يمكن حرقها من منطقة واحدة. أما هذه الخطط فتركّز على <strong>شدّ عضلات المنطقة وتنسيق شكلها</strong> وتخفيف الانتفاخ واحتباس السوائل.</span></div>
+        <div class="note">${ico('info')}<span><strong>للأمانة العلمية:</strong> خسارة الدهون تحدث للجسم كله عبر الالتزام الغذائي والحركة، ولا يمكن حرقها من منطقة واحدة. أما هذه الخطط فتركّز على <strong>شدّ عضلات المنطقة وتنسيق شكلها</strong> وتخفيف الانتفاخ واحتباس السوائل.</span></div>
         <h2 class="section-title">اختر المنطقة التي تود التركيز عليها</h2>
         <div class="zone-list">
           ${D.ZONES.map((z, i) => `
             <button type="button" class="zone" data-act="zone" data-id="${z.id}">
               <div class="ico-bubble">${ico(z.icon)}</div>
               <div><h3>${i + 1}. ${z.name}</h3><p>${z.sub}</p></div>
-              ${isFull() ? ico('chev', 'chev') : ico('lock', 'chev lock')}
+              ${canZones() ? ico('chev', 'chev') : ico('lock', 'chev lock')}
             </button>`).join('')}
         </div>
-        ${!isFull() ? `<p class="muted" style="text-align:center">خطط المناطق متاحة للمشتركين — اضغط على أي منطقة لإدخال الكود.</p>` : ''}
+        ${!isFull() ? `<p class="muted" style="text-align:center">خطط المناطق متاحة للمشتركين — اضغط على أي منطقة لإدخال الكود.</p>`
+          : !canZones() ? `<p class="muted" style="text-align:center">تمارين المناطق متاحة مع علبتين فأكثر — اضغط على أي منطقة للترقية.</p>` : ''}
       `;
     }
 
@@ -375,7 +424,7 @@
       </div>
       <div class="card">
         <div class="card-title"><div class="ico-bubble gold">${ico('drop')}</div><span>نصائح غذائية مساعدة</span></div>
-        <ul class="bullets">${zone.nutrition.map((n) => `<li><span>${n}</span></li>`).join('')}</ul>
+        <ul class="bullets">${zone.nutrition.map((n) => `<li><span>${isNeutral() && /جرعة الألياف/.test(n) ? D.ZONE_FULL_NEUTRAL_TIP : n}</span></li>`).join('')}</ul>
       </div>
       <h2 class="section-title">خطة الحركة</h2>
       <div class="seg compact" data-on="${S.zoneMode === 'easy' ? 1 : 0}" role="group" aria-label="نوع الخطة">
@@ -415,7 +464,9 @@
      ============================================================ */
   const WATER_GOAL = 8;
   const TASKS = () => [
-    { id: 'fiber', t: `أخذ جرعة ${C.PRODUCT_NAME}`, d: `${C.FIBER_TIME} مع كوبين من الماء` },
+    isNeutral()
+      ? { id: 'veg', t: 'خضار في وجبتين على الأقل', d: 'نصف الطبق خضار في الغداء والعشاء' }
+      : { id: 'fiber', t: `أخذ جرعة ${C.PRODUCT_NAME}`, d: `${C.FIBER_TIME} مع كوبين من الماء` },
     { id: 'meals', t: 'الالتزام بوجبات اليوم', d: 'بديل واحد من كل وجبة بالكميات المحددة' },
     { id: 'move', t: S.mode === 'sport' ? 'المشي أو التمرين' : 'الحركة الخفيفة', d: S.mode === 'sport' ? '20–30 دقيقة' : '5 دقائق بعد كل ساعة جلوس' },
   ];
@@ -424,7 +475,7 @@
     return track[key] || { water: 0, tasks: {} };
   }
   function pctOf(rec) {
-    const done = ['fiber', 'meals', 'move'].filter((k) => rec.tasks && rec.tasks[k]).length;
+    const done = TASKS().filter((t) => rec.tasks && rec.tasks[t.id]).length;
     return Math.round(((done + Math.min(rec.water || 0, WATER_GOAL) / WATER_GOAL) / 4) * 100);
   }
   function saveTrack(rec) {
@@ -444,7 +495,7 @@
 
   function viewTracker() {
     if (!isFull()) {
-      return lockedPanel('متتبع الالتزام اليومي', 'تابع شرب الماء وجرعة الألياف ووجباتك وحركتك، وشاهد نسبة إنجازك تكبر يوماً بعد يوم.');
+      return lockedPanel('متتبع الالتزام اليومي', `تابع شرب الماء${isNeutral() ? '' : ' وجرعة الألياف'} ووجباتك وحركتك، وشاهد نسبة إنجازك تكبر يوماً بعد يوم.`);
     }
     const rec = dayRec(todayKey());
     const p = pctOf(rec);
@@ -476,7 +527,7 @@
       <div class="progress-card">
         <div class="progress-top">
           <div><h2>إنجاز اليوم</h2><div class="pct">${p}%</div></div>
-          <div class="date">${dateStr}<br>اليوم ${DAY_NAMES[cycleDay()]} من الدورة</div>
+          <div class="date">${dateStr}<br>${isNeutral() ? `اليوم ${cycleDay() + 1} من 30` : `اليوم ${DAY_NAMES[cycleDay()]} من الدورة`}</div>
         </div>
         <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p}"><i style="width:${p}%"></i></div>
         <p>${cheer(p)}</p>
@@ -508,13 +559,74 @@
     return wa(msg);
   }
 
+  function installCard() {
+    const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+    const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    if (standalone) return '';
+    return `
+      <div class="card">
+        <div class="card-title"><div class="ico-bubble">${ico('phone')}</div><span>أضف التطبيق إلى شاشتك الرئيسية</span></div>
+        <p class="muted" style="margin-top:6px">${isIOS
+          ? 'في سفاري: اضغط زر المشاركة أسفل الشاشة ثم اختر «إضافة إلى الشاشة الرئيسية».'
+          : installEvt ? 'ثبّت التطبيق ليفتح كتطبيق مستقل بنقرة واحدة.'
+          : 'من قائمة المتصفح (⋮) اختر «إضافة إلى الشاشة الرئيسية» أو «تثبيت التطبيق».'}</p>
+        ${installEvt && !isIOS ? `<button type="button" class="btn btn-soft" data-act="install" style="margin-top:12px">تثبيت التطبيق</button>` : ''}
+      </div>`;
+  }
+
+  function accountCard() {
+    const sub = !isFull() ? 'اليوم الأول فقط متاح'
+      : tier() === 'basic' ? 'خطة الأكل والمتتبع مفعّلان — تمارين المناطق مع علبتين فأكثر'
+      : 'الدخول الكامل مفعّل على هذا الجهاز';
+    return `
+      <div class="card">
+        <div class="account-row">
+          <div>
+            <b style="color:var(--green)">${isFull() ? C.ACCESS_CODES[S.code].label : 'وضع المعاينة المجانية'}</b>
+            <p class="muted">${sub}</p>
+          </div>
+          ${isFull()
+            ? `<button type="button" class="btn btn-ghost btn-sm" data-act="logout">تسجيل الخروج</button>`
+            : `<button type="button" class="btn btn-primary btn-sm" data-act="unlock">إدخال الكود</button>`}
+        </div>
+      </div>`;
+  }
+
+  // تبويب المتابعة في النسخة المحايدة: بدون أي منتج أو عروض
+  function viewSupportNeutral() {
+    return `
+      <div class="card">
+        <div class="card-title"><div class="ico-bubble gold">${ico('star')}</div><span>كيف تستفيد من البرنامج؟</span></div>
+        <ol class="steps">
+          ${D.GUIDE30.map((u, i) => `<li><span class="n">${i + 1}</span><div><h4>${u.t}</h4><p>${u.d}</p></div></li>`).join('')}
+        </ol>
+      </div>
+      ${!isFull() ? `
+      <div class="upsell">
+        <h3>برنامج 30 يوماً كاملاً</h3>
+        <p>أربعة أسابيع متدرجة بوجبات متنوعة، تمارين منزلية بالمؤقت، ومتتبع التزام يومي.</p>
+        <a class="btn btn-gold" href="${wa(NB.MSG_NO_CODE)}" target="_blank" rel="noopener">اشترك عبر واتساب</a>
+      </div>` : ''}
+      <div class="card">
+        <div class="card-title"><div class="ico-bubble">${ico('chat')}</div><span>نحن معك في كل خطوة</span></div>
+        <p class="muted" style="margin-top:6px">استفسار عن وجبة أو تمرين؟ راسلنا وسنرد عليك في أقرب وقت.</p>
+        <div class="contact">
+          <a class="btn btn-wa" href="${wa(NB.MSG_SUPPORT)}" target="_blank" rel="noopener">${ico('chat')}<span>واتساب</span></a>
+          <a class="btn btn-ig" href="${C.INSTAGRAM_URL}" target="_blank" rel="noopener">${ico('insta')}<span>إنستغرام</span></a>
+        </div>
+      </div>
+      ${installCard()}
+      ${accountCard()}
+      <p class="disclaimer">هذا البرنامج إرشادات غذائية عامة للبالغين الأصحاء وليس وصفة علاجية، ولا يُغني عن استشارة الطبيب أو أخصائي التغذية. النتائج تختلف من شخص لآخر. لا يناسب الحوامل والمرضعات ومرضى السكري والكلى والأمراض المزمنة ومن هم دون 18 عاماً إلا بإشراف طبي.</p>
+    `;
+  }
+
   function viewSupport() {
+    if (isNeutral()) return viewSupportNeutral();
     const mineId = isFull() ? C.ACCESS_CODES[S.code].pkg : null;
     const mineIdx = C.PACKAGES.findIndex((p) => p.id === mineId);
     const featIdx = Math.max(0, C.PACKAGES.findIndex((p) => p.featured));
     const top = C.PACKAGES[featIdx];
-    const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
-    const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
 
     let upsell = '';
     if (top && mineIdx < featIdx) {
@@ -522,7 +634,7 @@
       upsell = `
         <div class="upsell">
           <h3>${isFull() ? 'ترقية ذكية لباقتك' : 'الاستمرار هو سر النتيجة'}</h3>
-          <p>كل علبة تكفي شهراً، وأثر الألياف تراكمي. «${top.name}» (${top.sub}) تغطي رحلتك دون انقطاع، وكل علبة إضافية تُنزل سعر العلبة عليك.</p>
+          <p>كل علبة تكفي شهراً، وأثر الألياف تراكمي. «${top.name}» (${top.sub}) تغطي رحلتك دون انقطاع، وكل علبة إضافية تُنزل سعر العلبة عليك.${tier() === 'basic' ? ' ومعها يُفتح لك تبويب تمارين المناطق.' : ''}</p>
           <a class="btn btn-gold" href="${pkgHref(top, kind)}" target="_blank" rel="noopener">${isFull() ? 'الترقية إلى' : 'اطلب'} ${top.name} — ${top.price} ${C.CURRENCY}</a>
         </div>`;
     } else if (mineIdx >= 0) {
@@ -578,26 +690,8 @@
         </div>
         ${C.STORE_URL ? `<a class="btn btn-soft" style="margin-top:10px" href="${C.STORE_URL}" target="_blank" rel="noopener">صفحة المنتج في المتجر</a>` : ''}
       </div>
-      ${!standalone ? `
-      <div class="card">
-        <div class="card-title"><div class="ico-bubble">${ico('phone')}</div><span>أضف التطبيق إلى شاشتك الرئيسية</span></div>
-        <p class="muted" style="margin-top:6px">${isIOS
-          ? 'في سفاري: اضغط زر المشاركة أسفل الشاشة ثم اختر «إضافة إلى الشاشة الرئيسية».'
-          : installEvt ? 'ثبّت التطبيق ليفتح كتطبيق مستقل بنقرة واحدة.'
-          : 'من قائمة المتصفح (⋮) اختر «إضافة إلى الشاشة الرئيسية» أو «تثبيت التطبيق».'}</p>
-        ${installEvt && !isIOS ? `<button type="button" class="btn btn-soft" data-act="install" style="margin-top:12px">تثبيت التطبيق</button>` : ''}
-      </div>` : ''}
-      <div class="card">
-        <div class="account-row">
-          <div>
-            <b style="color:var(--green)">${isFull() ? C.ACCESS_CODES[S.code].label : 'وضع المعاينة المجانية'}</b>
-            <p class="muted">${isFull() ? 'الدخول الكامل مفعّل على هذا الجهاز' : 'اليوم الأول فقط متاح'}</p>
-          </div>
-          ${isFull()
-            ? `<button type="button" class="btn btn-ghost btn-sm" data-act="logout">تسجيل الخروج</button>`
-            : `<button type="button" class="btn btn-primary btn-sm" data-act="unlock">إدخال الكود</button>`}
-        </div>
-      </div>
+      ${installCard()}
+      ${accountCard()}
       <p class="disclaimer">${C.PRODUCT_NAME} مكمل غذائي من الألياف وليس دواءً، ولا يُغني عن نظام غذائي متوازن. النتائج تختلف من شخص لآخر بحسب الالتزام ونمط الحياة. استشر طبيبك قبل الاستخدام في حالات الحمل والرضاعة أو الأمراض المزمنة أو عند تناول أدوية منتظمة.</p>
     `;
   }
@@ -622,13 +716,26 @@
     }
     if (act === 'day') {
       const i = +el.dataset.i;
-      if (!isFull() && i > 0) return openSheet(`اليوم ${DAY_NAMES[i]} وبقية أيام الخطة متاحة للمشتركين. أدخل كود التفعيل أو اطلب باقتك عبر واتساب.`);
+      if (!isFull() && i > 0) return openSheet(`${dayLabel(i)} وبقية الأيام متاحة للمشتركين. أدخل كود التفعيل أو تواصل معنا عبر واتساب.`);
       selDay = i;
       render(true);
       return;
     }
+    if (act === 'week') {
+      const w = D.WEEKS30[+el.dataset.i];
+      if (!isFull() && w.from > 0) return openSheet(`${w.name} وبقية البرنامج متاحة للمشتركين. أدخل كود التفعيل أو تواصل معنا عبر واتساب.`);
+      selDay = w.from;
+      render(true);
+      return;
+    }
     if (act === 'zone') {
-      if (!isFull()) return openSheet('خطط تنسيق المناطق بالتمارين والمؤقت متاحة للمشتركين. أدخل كود التفعيل أو اطلب باقتك عبر واتساب.');
+      if (!isFull()) return openSheet('خطط تنسيق المناطق بالتمارين والمؤقت متاحة للمشتركين. أدخل كود التفعيل أو تواصل معنا عبر واتساب.');
+      if (!canZones()) {
+        const up = C.PACKAGES.find((p) => p.featured) || C.PACKAGES[1];
+        return openSheet('تمارين المناطق بالمؤقت متاحة مع علبتين فأكثر. اطلب الترقية عبر واتساب وسنرسل لك كودك الجديد لتدخله هنا.',
+          C.MESSAGES.upgrade.replace('{pkg}', up.name).replace('{price}', priceText(up)).replace('{current}', C.ACCESS_CODES[S.code].label),
+          'اطلب الترقية عبر واتساب');
+      }
       stopTimers();
       S.zone = el.dataset.id; S.zoneMode = 'moves'; save();
       render(); window.scrollTo(0, 0);
@@ -673,10 +780,7 @@
   }
 
   function init() {
-    $('#gateTitle').textContent = C.APP_NAME;
-    $('#gateTagline').textContent = C.APP_TAGLINE;
-    $('#gateWa').href = wa(C.MESSAGES.noCode);
-    $('#sheetWa').href = wa(C.MESSAGES.noCode);
+    applyBrand();
 
     $('#gateForm').addEventListener('submit', (e) => { e.preventDefault(); tryActivate($('#codeInput'), $('#gateError')); });
     $('#sheetForm').addEventListener('submit', (e) => { e.preventDefault(); tryActivate($('#sheetCode'), $('#sheetError')); });
